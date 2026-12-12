@@ -321,7 +321,10 @@ class AdxManager:
         if forcetablename:
             tablename = forcetablename
         else:
-            tablename = Config.adx_table_prefix + self.sanitize_adx_column_name(Path(os.path.basename(file)).stem)
+            # Part files from split_jsonl_by_size ('<name>.jsonl.part<N>') must land in
+            # the same table as the unsplit file, so strip the '.part<N>' suffix first.
+            basename = re.sub(r'\.part\d+$', '', os.path.basename(file))
+            tablename = Config.adx_table_prefix + self.sanitize_adx_column_name(Path(basename).stem)
             if os.path.getsize(file) == 0:
                 return tablename, []
 

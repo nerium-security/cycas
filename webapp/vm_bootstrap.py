@@ -109,8 +109,21 @@ class Bootstrap:
         # apt lock, so wait for it instead of failing.
         env = {**os.environ, 'DEBIAN_FRONTEND': 'noninteractive'}
         apt = ['apt-get', '-o', 'DPkg::Lock::Timeout=900', '-y', '-q']
-        self.run(apt + ['update'], env=env)
-        self.run(apt + ['install', 'python3-venv', 'caddy'], env=env)
+        # apt-get update exits 0 when a package index fails to download (only a
+        # "W: Failed to fetch" warning), after which install cannot find caddy
+        # (universe). --error-on=any makes that a failure, and a mirror hiccup
+        # is retried instead of failing the deployment.
+        attempts = 4
+        for attempt in range(1, attempts + 1):
+            try:
+                self.run(apt + ['--error-on=any', 'update'], env=env)
+                self.run(apt + ['install', 'python3-venv', 'caddy'], env=env)
+                return
+            except StepFailed as e:
+                if attempt == attempts:
+                    raise
+                self.log(f'  {e}; retrying in {30 * attempt}s ({attempt}/{attempts - 1})')
+                time.sleep(30 * attempt)
 
     def step_user(self):
         if subprocess.run(['id', SERVICE_USER], capture_output=True).returncode != 0:
